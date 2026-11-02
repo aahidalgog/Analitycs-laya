@@ -1,0 +1,36 @@
+
+Periodo 2021-01-01 00:00 -> 2026-11-02 05:00 UTC · velas 1h · capital 10,000 USDT (3,333 por símbolo) · comisión 0.1% + deslizamiento 0.05% por operación
+Compra cuando se cumplen a la vez (y no se cumplían en la vela anterior):
+  - régimen alcista: cierre > EMA200
+  - tendencia con fuerza: ADX(14) >= 20
+  - disparador: EMA20 por encima de EMA50
+Vende cuando EMA20 cae por debajo de EMA50, o al saltar el stop
+Stop: 3.0 x ATR(14) bajo el máximo cierre desde la entrada (solo sube)
+Tamaño: arriesga el 2.0% del capital hasta el stop inicial (máx. 100%, sin apalancamiento)
+Ejecución: señales al cierre de vela y órdenes en la apertura siguiente, con comisión y deslizamiento
+
+Ajuste: 2021-01-01 00:00 -> 2025-01-31 20:18   Prueba: 2025-01-31 20:18 -> 2026-11-02 05:00
+
+Mejor combinación en el ajuste: {'ema_rapida': 20, 'ema_lenta': 50, 'stop_atr': 4.0, 'adx_min': 0}  (cartera: +66.86%, caída 22.93%, 905 ops)
+Robustez de la rejilla (54 combinaciones): rentables en ajuste 57%, en prueba 0%; mediana del retorno en prueba -22.52%
+
+=== FUERA DE MUESTRA con parámetros ajustados ===
+símbolo  retorno     CAGR  caída máx   Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT  -19.24%  -11.48%     32.62%  -0.5785  154   25.32%   0.8168    -0.26%      32.03%  -23.07%     53.74%
+ETHUSDT   -1.96%   -1.12%     24.09%  0.05764  155   25.81%   0.9922    -0.14%      31.66%  -31.01%     69.15%
+SOLUSDT  -12.34%   -7.24%     33.14%  -0.2522  151   27.81%   0.8973    -0.31%      31.52%  -58.82%     75.78%
+CARTERA  -11.18%   -6.54%     25.18%  -0.3089  460    26.3%   0.9103    -0.23%      31.73%  -37.57%     64.36%
+Posición abierta al final (valorada a mercado): ETHUSDT
+
+=== FUERA DE MUESTRA con parámetros por defecto ===
+símbolo  retorno     CAGR  caída máx   Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT  -47.42%  -30.71%     47.42%   -2.156  170   28.82%   0.4841    -0.42%      23.71%  -23.07%     53.74%
+ETHUSDT  -16.89%  -10.02%     35.97%  -0.3417  177   25.99%    0.897    -0.19%      24.29%  -31.01%     69.15%
+SOLUSDT  -17.98%  -10.70%     32.68%  -0.4517  155   30.32%   0.8354    -0.32%      22.82%  -58.82%     75.78%
+CARTERA  -27.43%  -16.72%        32%   -1.054  502   28.29%   0.7722    -0.31%      23.61%  -37.57%     64.36%
+Posición abierta al final (valorada a mercado): ETHUSDT
+
+Lectura:
+  - La estrategia ajustada PIERDE fuera de muestra: no está validada con estos datos.
+  - Menos de la mitad de las combinaciones son rentables en la prueba: el resultado depende mucho de los parámetros (riesgo de sobreajuste).
+

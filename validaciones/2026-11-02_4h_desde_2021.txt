@@ -1,0 +1,32 @@
+Comando: backtest.py --validar --guardar-base   (BTCUSDT ETHUSDT SOLUSDT, velas 4h, desde 2021-01-01)
+Esta validación es la que generó estado/baseline.json, los parámetros que usa el paper trading.
+
+Periodo 2021-01-01 00:00 -> 2026-11-02 00:00 UTC · velas 4h · capital 10,000 USDT (3,333 por símbolo) · comisión 0.1% + deslizamiento 0.05% por operación
+
+Ajuste: 2021-01-01 00:00 -> 2025-01-31 16:48   Prueba: 2025-01-31 16:48 -> 2026-11-02 00:00
+
+Mejor combinación en el ajuste: {'ema_rapida': 10, 'ema_lenta': 100, 'stop_atr': 4.0, 'adx_min': 0}  (cartera: +86.34%, caída 8.338%, 201 ops)
+Robustez de la rejilla (54 combinaciones): rentables en ajuste 98%, en prueba 98%; mediana del retorno en prueba +7.53%
+
+=== FUERA DE MUESTRA con parámetros ajustados ===
+símbolo  retorno     CAGR  caída máx  Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT   +7.37%   +4.14%     8.474%  0.4641   31   35.48%    1.328    +0.10%      25.44%  -23.30%     53.45%
+ETHUSDT  +33.82%  +18.10%     13.85%   1.385   31   35.48%    2.412    +2.20%      26.56%  -30.98%     68.03%
+SOLUSDT   +7.41%   +4.17%     11.99%  0.4502   28   28.57%    1.358    -0.07%      26.25%  -58.61%     75.18%
+CARTERA  +16.20%   +8.95%     10.42%  0.9985   90   33.33%    1.724    +0.77%      26.09%  -37.57%      63.8%
+
+=== FUERA DE MUESTRA con parámetros por defecto ===
+símbolo  retorno     CAGR  caída máx  Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT  +18.47%  +10.16%     17.64%  0.8292   41   36.59%    1.535    +0.45%      24.58%  -23.30%     53.45%
+ETHUSDT   +5.56%   +3.14%     18.98%  0.3221   42   28.57%    1.128    +0.17%      24.09%  -30.98%     68.03%
+SOLUSDT   +5.29%   +2.99%     13.33%  0.3066   35   34.29%    1.223    -0.27%      22.78%  -58.61%     75.18%
+CARTERA   +9.78%   +5.47%     15.73%  0.6009  118   33.05%    1.289    +0.14%      23.82%  -37.57%      63.8%
+
+Lectura:
+  - Supera a comprar y mantener fuera de muestra con estos parámetros.
+
+Variante entrada=ruptura (backtest.py --validar --param entrada=ruptura), misma partición:
+  Mejor combinación en el ajuste: {'ema_rapida': 10, 'ema_lenta': 100, 'stop_atr': 4.0, 'adx_min': 25}
+  Robustez: rentables en ajuste 100%, en prueba 63%; mediana del retorno en prueba +2.81%
+  Fuera de muestra, cartera: ajustada +2.41% (caída 9.09%, 61 ops) · por defecto +6.32% (caída 9.92%, 99 ops)
+  Lectura: el ajuste no aporta y la rejilla es menos robusta; se descarta frente a entrada=cruce.

@@ -1,0 +1,33 @@
+
+Periodo 2017-08-17 04:00 -> 2026-11-02 00:00 UTC · velas 4h · capital 10,000 USDT (3,333 por símbolo) · comisión 0.1% + deslizamiento 0.05% por operación
+Compra cuando se cumplen a la vez (y no se cumplían en la vela anterior):
+  - régimen alcista: cierre > EMA200
+  - tendencia con fuerza: ADX(14) >= 20
+  - disparador: EMA20 por encima de EMA50
+Vende cuando EMA20 cae por debajo de EMA50, o al saltar el stop
+Stop: 3.0 x ATR(14) bajo el máximo cierre desde la entrada (solo sube)
+Tamaño: arriesga el 2.0% del capital hasta el stop inicial (máx. 100%, sin apalancamiento)
+Ejecución: señales al cierre de vela y órdenes en la apertura siguiente, con comisión y deslizamiento
+
+Ajuste: 2017-08-17 04:00 -> 2024-01-27 20:24   Prueba: 2024-01-27 20:24 -> 2026-11-02 00:00
+
+Mejor combinación en el ajuste: {'ema_rapida': 10, 'ema_lenta': 50, 'stop_atr': 3.0, 'adx_min': 0}  (cartera: +202.68%, caída 8.813%, 355 ops)
+Robustez de la rejilla (54 combinaciones): rentables en ajuste 100%, en prueba 96%; mediana del retorno en prueba +21.21%
+
+=== FUERA DE MUESTRA con parámetros ajustados ===
+símbolo  retorno     CAGR  caída máx  Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT  +77.66%  +23.10%     14.64%   1.628   64      50%    2.277    +1.63%       30.4%  +86.31%     53.45%
+ETHUSDT  +68.48%  +20.76%     12.83%   1.361   61    37.7%     2.22    +1.41%      24.56%   +1.62%     68.03%
+SOLUSDT  +16.38%   +5.64%     13.46%  0.5094   64   34.38%    1.348    +0.21%      24.06%   +1.20%     78.47%
+CARTERA  +54.17%  +16.95%      12.6%    1.49  189   40.74%    1.991    +1.08%      26.34%  +29.84%     63.24%
+
+=== FUERA DE MUESTRA con parámetros por defecto ===
+símbolo  retorno     CAGR  caída máx  Sharpe  ops  acierto  F.benef  media/op  exposición  B&H ret  B&H caída
+BTCUSDT  +51.79%  +16.29%     17.64%   1.233   69   42.03%    1.792    +1.05%      30.31%  +86.31%     53.45%
+ETHUSDT  +22.64%   +7.66%     18.98%  0.6625   62   30.65%    1.331    +0.58%      25.47%   +1.62%     68.03%
+SOLUSDT  +15.45%   +5.33%     13.95%  0.4865   59   40.68%    1.383    +0.64%      24.16%   +1.20%     78.47%
+CARTERA  +29.96%   +9.94%     15.88%   1.019  190   37.89%    1.516    +0.77%      26.64%  +29.84%     63.24%
+
+Lectura:
+  - Supera a comprar y mantener fuera de muestra con estos parámetros.
+
