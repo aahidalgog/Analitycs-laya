@@ -1,0 +1,13 @@
+# entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+
+# datos descargados de Binance (se regeneran con data.py)
+data/
+
+# estado del paper trading (archivos vivos); la base validada sí se versiona
+estado/*
+!estado/baseline.json
+
+*.tmp

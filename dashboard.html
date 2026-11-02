@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper trading</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11, 11, 11, 0.10);
+    --series: #2a78d6; --gain: #2a78d6; --loss: #e34948;
+    --text-up: #006300; --text-down: #d03b3b;
+    --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+      --series: #3987e5; --gain: #3987e5; --loss: #e66767;
+      --text-up: #0ca30c; --text-down: #d03b3b;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+    --series: #3987e5; --gain: #3987e5; --loss: #e66767;
+    --text-up: #0ca30c; --text-down: #d03b3b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 16px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  .sub { color: var(--ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+          border: 1px solid var(--border); background: var(--surface); font-size: 12px; font-weight: 600; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.ok::before { background: var(--good); }
+  .pill.warn::before { background: var(--warning); }
+  .pill.bad::before { background: var(--critical); }
+  .meta { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  /* 8 columnas: el número protagonista ocupa 2 y los seis indicadores una cada uno */
+  .tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .tile .label { font-size: 12px; color: var(--ink-2); }
+  .tile .value { font-size: 20px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .delta { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .tile.hero { grid-column: span 2; }
+  .tile.hero .value { font-size: 40px; line-height: 1.1; }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .up { color: var(--text-up); }
+  .down { color: var(--text-down); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
+          position: relative; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
+  .card h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .hint { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  svg { display: block; width: 100%; }
+  svg text { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--muted);
+             font-variant-numeric: tabular-nums; }
+  .tooltip { position: absolute; pointer-events: none; display: none; z-index: 2; background: var(--surface);
+             border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px;
+             color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 6px 8px;
+       border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th.num, td.num { text-align: right; }
+  tr.total td { font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 0; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 16px; line-height: 1.6; }
+  .error { background: var(--surface); border: 1px solid var(--critical); border-radius: 10px;
+           padding: 14px 16px; margin-bottom: 12px; }
+  .stale { opacity: 0.6; }
+  @media (max-width: 560px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile.hero .value { font-size: 30px; }
+    .meta { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Paper trading</h1>
+    <span class="sub" id="subtitle">conectando con el panel...</span>
+    <span class="pill" id="pill">conectando</span>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <div id="error" class="error" hidden></div>
+
+  <section class="tiles">
+    <div class="tile hero" id="hero"></div>
+    <div id="tiles" style="display: contents"></div>
+  </section>
+
+  <section class="grid">
+    <div class="card wide">
+      <h2>Capital</h2>
+      <div class="hint" id="curve-hint"></div>
+      <svg id="curve" height="260" role="img" aria-label="Evolución del capital"></svg>
+      <div class="tooltip" id="curve-tip"></div>
+    </div>
+    <div class="card">
+      <h2>Resultado por operación</h2>
+      <div class="hint" id="bars-hint"></div>
+      <svg id="bars" height="220" role="img" aria-label="Resultado de cada operación cerrada"></svg>
+      <div class="tooltip" id="bars-tip"></div>
+    </div>
+    <div class="card">
+      <h2>¿Se ganó o se perdió?</h2>
+      <div class="hint">Resultado realizado de las operaciones cerradas en cada periodo</div>
+      <div class="scroll" id="periods"></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card wide">
+      <h2>Posiciones abiertas</h2>
+      <div class="hint">Valoradas al precio actual de Binance; el stop se ejecuta al cierre de vela si el mínimo lo toca</div>
+      <div class="scroll" id="positions"></div>
+    </div>
+    <div class="card wide">
+      <h2>Por símbolo</h2>
+      <div class="hint">Régimen y EMAs según la última vela cerrada</div>
+      <div class="scroll" id="symbols"></div>
+    </div>
+    <div class="card wide">
+      <h2>Historial de operaciones</h2>
+      <div class="hint" id="trades-hint"></div>
+      <div class="scroll" id="trades"></div>
+    </div>
+  </section>
+
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+(() => {
+  const REFRESH_MS = 5000;
+  const app = { data: null, fetchedAt: 0, failed: false };
+  const $ = id => document.getElementById(id);
+
+  // --- formato (español: punto de miles, coma decimal) ---
+  // useGrouping 'always': en español Intl omite el punto de miles en cifras de 4 dígitos (3560 vs 11.237)
+  const nf2 = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+  const nf0 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
+  const money = v => nf2.format(v) + ' USDT';
+  const signedMoney = v => (v > 0 ? '+' : '') + nf2.format(v) + ' USDT';
+  const pct = v => (v == null || Number.isNaN(v)) ? '-' : (v > 0 ? '+' : '') + v.toFixed(2).replace('.', ',') + ' %';
+  const plain = (v, d = 2) => (v == null || Number.isNaN(v)) ? '-' : v.toFixed(d).replace('.', ',');
+  const price = v => {
+    if (v == null) return '-';
+    if (v >= 1000) return nf2.format(v);
+    if (v >= 1) return v.toFixed(4).replace('.', ',');
+    return v.toPrecision(4).replace('.', ',');
+  };
+  // etiquetas de eje: formato K solo si el paso entre marcas lo permite sin repetir etiquetas
+  const compact = v => Math.abs(v) >= 1000
+    ? (v / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + 'K' : nf0.format(v);
+  const tickFormat = ticks => (ticks.length > 1 && ticks[1] - ticks[0] < 1000) ? nf0.format : compact;
+  const dateShort = ms => new Date(ms).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const dateDay = ms => new Date(ms).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+  const duration = ms => {
+    const h = ms / 3.6e6;
+    return h >= 48 ? `${Math.floor(h / 24)} d ${Math.round(h % 24)} h` : `${Math.round(h)} h`;
+  };
+  const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : '';
+  const arrow = v => v > 0 ? '▲ ' : v < 0 ? '▼ ' : '';
+  const result = v => `<span class="${cls(v)}">${arrow(v)}${signedMoney(v)}</span>`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const table = (cols, rows, totalRow) => `<table><thead><tr>${cols.map(c =>
+      `<th class="${c.num ? 'num' : ''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, ri) =>
+      `<tr class="${totalRow && ri === rows.length - 1 ? 'total' : ''}">${r.map((v, i) =>
+      `<td class="${cols[i].num ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  // --- escalas ---
+  function niceTicks(min, max, count) {
+    const raw = (max - min) / count || 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const norm = raw / mag;
+    const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+    const ticks = [];
+    for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) ticks.push(v);
+    return ticks;
+  }
+  function nearest(xs, t) {
+    let lo = 0, hi = xs.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; xs[mid] < t ? lo = mid + 1 : hi = mid; }
+    return lo > 0 && t - xs[lo - 1] < xs[lo] - t ? lo - 1 : lo;
+  }
+  function placeTip(tip, svg, px, py) {
+    // los SVG no tienen offsetLeft/offsetTop: se mide la posición respecto a la tarjeta
+    const card = svg.parentElement;
+    const sr = svg.getBoundingClientRect(), cr = card.getBoundingClientRect();
+    const ox = sr.left - cr.left, oy = sr.top - cr.top;
+    tip.style.display = 'block';
+    let left = ox + px + 14;
+    if (left + tip.offsetWidth > card.clientWidth - 8) left = ox + px - tip.offsetWidth - 14;
+    tip.style.left = Math.max(4, left) + 'px';
+    tip.style.top = Math.max(4, oy + py - tip.offsetHeight - 10) + 'px';
+  }
+
+  // --- gráfico 1: curva de capital (una serie) ---
+  function drawCurve(d) {
+    const svg = $('curve'), tip = $('curve-tip');
+    const pts = d.curva || [];
+    const W = svg.clientWidth || 600, H = 260;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    if (pts.length < 2) {
+      svg.innerHTML = '';
+      $('curve-hint').textContent = 'Aún no hay velas procesadas; la curva aparece tras el primer cierre de vela.';
+      return;
+    }
+    const ini = d.estado.capital_inicial;
+    const m = { l: 56, r: 76, t: 14, b: 28 };
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = xs[0], x1 = xs[xs.length - 1];
+    let yMin = Math.min(ini, ...ys), yMax = Math.max(ini, ...ys);
+    const pad = (yMax - yMin) * 0.1 || yMax * 0.01;
+    yMin -= pad; yMax += pad;
+    const X = t => m.l + (t - x0) / (x1 - x0 || 1) * (W - m.l - m.r);
+    const Y = v => m.t + (yMax - v) / (yMax - yMin) * (H - m.t - m.b);
+    let g = '';
+    const ticks = niceTicks(yMin, yMax, 4), fmtTick = tickFormat(ticks);
+    for (const tv of ticks) {
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(tv)}" y2="${Y(tv)}" stroke="var(--grid)"/>`;
+      g += `<text x="${m.l - 8}" y="${Y(tv) + 4}" text-anchor="end">${fmtTick(tv)}</text>`;
+    }
+    const span = x1 - x0, nx = Math.max(2, Math.min(6, Math.floor((W - m.l - m.r) / 130)));
+    for (let i = 0; i < nx; i++) {
+      const t = x0 + span * i / (nx - 1);
+      const anchor = i === 0 ? 'start' : i === nx - 1 ? 'end' : 'middle';
+      g += `<text x="${X(t)}" y="${H - 8}" text-anchor="${anchor}">${span < 3 * 86400000 ? dateShort(t) : dateDay(t)}</text>`;
+    }
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(ini)}" y2="${Y(ini)}" stroke="var(--axis)"/>`;
+    const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+    const base = Y(yMin).toFixed(1);
+    g += `<path d="${path}L${X(x1).toFixed(1)},${base}L${X(x0).toFixed(1)},${base}Z" fill="var(--series)" fill-opacity="0.1"/>`;
+    g += `<path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = ys[ys.length - 1], ex = X(x1), ey = Y(last);
+    g += `<circle cx="${ex}" cy="${ey}" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/>`;
+    g += `<text x="${ex + 9}" y="${ey + 4}" style="fill:var(--ink-2);font-weight:600">${nf2.format(last)}</text>`;
+    g += `<g id="curve-cross" style="display:none"><line id="curve-vl" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)"/>`
+       + `<circle id="curve-dot" r="5" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/></g>`;
+    g += `<rect id="curve-hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+    svg.innerHTML = g;
+
+    const hit = svg.querySelector('#curve-hit'), cross = svg.querySelector('#curve-cross');
+    hit.onmousemove = ev => {
+      const px = ev.clientX - svg.getBoundingClientRect().left;
+      const i = nearest(xs, x0 + (px - m.l) / (W - m.l - m.r) * span);
+      const [pt, pv] = pts[i], cx = X(pt), cy = Y(pv);
+      cross.style.display = '';
+      const vl = svg.querySelector('#curve-vl'); vl.setAttribute('x1', cx); vl.setAttribute('x2', cx);
+      const dot = svg.querySelector('#curve-dot'); dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+      const diff = pv - ini;
+      tip.innerHTML = `<b>${money(pv)}</b><br>${dateShort(pt)}${i === pts.length - 1 ? ' (ahora)' : ''}<br>`
+        + `<span class="${cls(diff)}">${arrow(diff)}${signedMoney(diff)} (${pct(diff / ini * 100)}) desde el inicio</span>`;
+      placeTip(tip, svg, cx, cy);
+    };
+    hit.onmouseleave = () => { cross.style.display = 'none'; tip.style.display = 'none'; };
+    $('curve-hint').textContent = `Desde ${dateShort(x0)} · ${d.resumen.velas} velas procesadas · `
+      + `el último punto es el valor actual a precio de mercado · línea fina: capital inicial (${nf0.format(ini)})`;
+  }
+
+  // --- gráfico 2: resultado por operación (azul gana, rojo pierde) ---
+  function drawBars(d) {
+    const svg = $('bars'), tip = $('bars-tip');
+    const all = (d.operaciones || []).slice().reverse();  // cronológico
+    const tr = all.slice(-60);
+    const W = svg.clientWidth || 500, H = 220;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    if (!tr.length) {
+      svg.innerHTML = '';
+      $('bars-hint').textContent = 'Aún no hay operaciones cerradas.';
+      return;
+    }
+    const m = { l: 52, r: 12, t: 16, b: 24 };
+    const vals = tr.map(t => t.pnl);
+    let yMin = Math.min(0, ...vals), yMax = Math.max(0, ...vals);
+    const pad = (yMax - yMin) * 0.12 || 1;
+    yMin -= yMin < 0 ? pad : 0; yMax += yMax > 0 ? pad : 0;
+    if (yMax === yMin) yMax = yMin + 1;
+    const Y = v => m.t + (yMax - v) / (yMax - yMin) * (H - m.t - m.b);
+    const plotW = W - m.l - m.r, slot = plotW / tr.length;
+    const bw = Math.min(24, Math.max(2, slot - 2));
+    let g = '';
+    const ticks = niceTicks(yMin, yMax, 4), fmtTick = tickFormat(ticks);
+    for (const tv of ticks) {
+      if (Math.abs(tv) < 1e-9) continue;
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(tv)}" y2="${Y(tv)}" stroke="var(--grid)"/>`;
+      g += `<text x="${m.l - 8}" y="${Y(tv) + 4}" text-anchor="end">${fmtTick(tv)}</text>`;
+    }
+    const y0 = Y(0);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y0}" y2="${y0}" stroke="var(--axis)"/>`;
+    g += `<text x="${m.l - 8}" y="${y0 + 4}" text-anchor="end">0</text>`;
+    const best = Math.max(...vals), worst = Math.min(...vals);
+    tr.forEach((t, i) => {
+      const x = m.l + slot * i + (slot - bw) / 2, y1 = Y(t.pnl);
+      const top = Math.min(y0, y1), h = Math.abs(y0 - y1), r = Math.min(4, bw / 2, h);
+      const fill = t.pnl >= 0 ? 'var(--gain)' : 'var(--loss)';
+      const path = t.pnl >= 0
+        ? `M${x},${y0}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${y0}Z`
+        : `M${x},${y0}V${y0 + h - r}Q${x},${y0 + h} ${x + r},${y0 + h}H${x + bw - r}Q${x + bw},${y0 + h} ${x + bw},${y0 + h - r}V${y0}Z`;
+      g += `<path d="${path}" fill="${fill}"/>`;
+      if (bw >= 8 && ((t.pnl === best && best > 0) || (t.pnl === worst && worst < 0))) {
+        const ly = t.pnl >= 0 ? top - 5 : y0 + h + 12;
+        g += `<text x="${x + bw / 2}" y="${ly}" text-anchor="middle" style="fill:var(--ink-2)">${compact(t.pnl)}</text>`;
+      }
+    });
+    const labelAt = [0, Math.floor((tr.length - 1) / 2), tr.length - 1].filter((v, i, a) => a.indexOf(v) === i);
+    labelAt.forEach(i => {
+      const anchor = i === 0 ? 'start' : i === tr.length - 1 ? 'end' : 'middle';
+      const x = i === 0 ? m.l : i === tr.length - 1 ? W - m.r : m.l + slot * i + slot / 2;
+      g += `<text x="${x}" y="${H - 8}" text-anchor="${anchor}">${dateDay(tr[i].exit_time)}</text>`;
+    });
+    tr.forEach((t, i) => {
+      g += `<rect class="hit" data-i="${i}" x="${m.l + slot * i}" y="${m.t}" width="${slot}" height="${H - m.t - m.b}" fill="transparent"/>`;
+    });
+    svg.innerHTML = g;
+    svg.querySelectorAll('.hit').forEach(hit => {
+      hit.onmouseenter = () => {
+        const t = tr[+hit.dataset.i];
+        tip.innerHTML = `<b>${esc(t.symbol)}</b> · ${result(t.pnl)} (${pct(t.pnl_pct)})<br>`
+          + `${dateShort(t.entry_time)} → ${dateShort(t.exit_time)} · ${duration(t.exit_time - t.entry_time)}<br>`
+          + `${price(t.entry_price)} → ${price(t.exit_price)} · salida por ${esc(t.reason)}`;
+        const i = +hit.dataset.i;
+        placeTip(tip, svg, m.l + slot * i + slot / 2, Math.min(y0, Y(t.pnl)));
+      };
+      hit.onmouseleave = () => { tip.style.display = 'none'; };
+    });
+    const wins = tr.filter(t => t.pnl > 0).length;
+    $('bars-hint').textContent = `Últimas ${tr.length} operaciones por fecha de salida · `
+      + `${wins} ganadas (azul) · ${tr.length - wins} perdidas (rojo)`;
+  }
+
+  // --- tiles y tablas ---
+  function renderTiles(d) {
+    const r = d.resumen, ref = d.referencia || {};
+    const diff = r.capital - r.capital_inicial;
+    const refTxt = (v, f) => v == null ? '' : `backtest: ${f(v)}`;
+    const ddAlert = ref.umbral_dd_pct != null && r.max_dd_pct > ref.umbral_dd_pct;
+    const signed = v => (v > 0 ? '+' : '') + nf2.format(v);
+    $('hero').innerHTML = `<div class="label">Capital actual (USDT)</div><div class="value">${nf2.format(r.capital)}</div>`
+      + `<div class="delta"><span class="${cls(diff)}">${arrow(diff)}${signedMoney(diff)} (${pct(diff / r.capital_inicial * 100)})</span> desde el inicio</div>`;
+    const tiles = [
+      { label: 'Realizado (USDT)', value: `<span class="${cls(r.realizado)}">${signed(r.realizado)}</span>`,
+        delta: `en ${r.operaciones} operaciones cerradas` },
+      { label: 'No realizado (USDT)', value: `<span class="${cls(r.no_realizado)}">${signed(r.no_realizado)}</span>`,
+        delta: `${d.posiciones.length} ${d.posiciones.length === 1 ? 'posición abierta' : 'posiciones abiertas'}` },
+      { label: 'Operaciones', value: String(r.operaciones),
+        delta: `<span class="up">${r.ganadas} ganadas</span> · <span class="down">${r.perdidas} perdidas</span>` },
+      { label: 'Acierto', value: r.acierto_pct == null ? '-' : plain(r.acierto_pct, 0) + ' %',
+        delta: refTxt(ref.acierto_pct, v => plain(v, 0) + ' %') },
+      { label: 'Factor beneficio', value: r.factor_beneficio == null ? (r.ganadas > 0 && r.perdidas === 0 ? '∞' : '-') : plain(r.factor_beneficio),
+        delta: refTxt(ref.factor_beneficio, v => plain(v)) },
+      { label: 'Caída máxima', value: `<span class="${ddAlert ? 'down' : ''}">${plain(r.max_dd_pct)} %</span>`,
+        delta: ref.max_dd_pct == null ? '' : `backtest: ${plain(ref.max_dd_pct)} % · alerta > ${plain(ref.umbral_dd_pct)} %` },
+    ];
+    $('tiles').innerHTML = tiles.map(t => `<div class="tile"><div class="label">${t.label}</div>`
+      + `<div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`).join('');
+  }
+
+  function renderPeriods(d) {
+    const rows = Object.entries(d.periodos).map(([name, p]) => [
+      name, String(p.operaciones), `<span class="up">${p.ganadas}</span>`, `<span class="down">${p.perdidas}</span>`,
+      p.operaciones ? `<span class="${cls(p.pnl)}">${arrow(p.pnl)}${(p.pnl > 0 ? '+' : '') + nf2.format(p.pnl)}</span>` : '<span class="empty">—</span>']);
+    $('periods').innerHTML = table([{ h: 'Periodo' }, { h: 'Ops', num: true }, { h: 'Ganadas', num: true },
+      { h: 'Perdidas', num: true }, { h: 'Resultado (USDT)', num: true }], rows, true);
+  }
+
+  function renderPositions(d) {
+    const pending = Object.entries(d.cuentas).filter(([, c]) => c.pendiente === 'compra').map(([s]) => s);
+    if (!d.posiciones.length) {
+      $('positions').innerHTML = `<div class="empty">Sin posiciones abiertas: el capital está en liquidez.`
+        + (pending.length ? ` Compra prevista en la próxima apertura: ${pending.map(esc).join(', ')}.` : '') + `</div>`;
+      return;
+    }
+    const rows = d.posiciones.map(p => [esc(p.symbol), dateShort(p.entry_time), price(p.entrada), price(p.precio),
+      price(p.stop), pct(p.hasta_stop_pct), money(p.valor), `${result(p.pnl)} (${pct(p.pnl_pct)})`]);
+    $('positions').innerHTML = table([{ h: 'Símbolo' }, { h: 'Desde' }, { h: 'Entrada', num: true },
+      { h: 'Precio actual', num: true }, { h: 'Stop', num: true }, { h: 'Hasta el stop', num: true },
+      { h: 'Valor', num: true }, { h: 'Resultado', num: true }], rows)
+      + (pending.length ? `<div class="empty">Compra prevista en la próxima apertura: ${pending.map(esc).join(', ')}.</div>` : '');
+  }
+
+  function renderSymbols(d) {
+    const rows = Object.entries(d.cuentas).map(([sym, c]) => {
+      const diff = c.capital - c.capital_inicial;
+      const estado = c.posicion ? 'posición abierta' : c.pendiente === 'compra' ? 'compra pendiente' : 'en liquidez';
+      return [esc(sym), price(c.precio), c.regimen ? esc(c.regimen) : '-', c.emas ? esc(c.emas) : '-', plain(c.adx, 0),
+        money(c.capital), `<span class="${cls(diff)}">${pct(diff / c.capital_inicial * 100)}</span>`,
+        String(c.operaciones), `<span class="up">${c.ganadas}</span>`, `<span class="down">${c.perdidas}</span>`,
+        c.acierto_pct == null ? '-' : plain(c.acierto_pct, 0) + ' %', c.operaciones ? result(c.realizado) : '-', estado];
+    });
+    $('symbols').innerHTML = table([{ h: 'Símbolo' }, { h: 'Precio', num: true }, { h: 'Régimen' }, { h: 'EMAs' },
+      { h: 'ADX', num: true }, { h: 'Capital', num: true }, { h: 'Rentabilidad', num: true }, { h: 'Ops', num: true },
+      { h: 'Ganadas', num: true }, { h: 'Perdidas', num: true }, { h: 'Acierto', num: true },
+      { h: 'Realizado', num: true }, { h: 'Estado' }], rows);
+  }
+
+  function renderTrades(d) {
+    const ops = d.operaciones || [];
+    if (!ops.length) {
+      $('trades').innerHTML = '<div class="empty">Aún no hay operaciones cerradas.</div>';
+      $('trades-hint').textContent = 'Cada fila es una compra y su venta; se registran al cierre de vela.';
+      return;
+    }
+    const shown = ops.slice(0, 50);
+    const rows = shown.map(t => [dateShort(t.exit_time), esc(t.symbol), dateShort(t.entry_time), price(t.entry_price),
+      price(t.exit_price), duration(t.exit_time - t.entry_time), result(t.pnl), `<span class="${cls(t.pnl)}">${pct(t.pnl_pct)}</span>`, esc(t.reason)]);
+    $('trades').innerHTML = table([{ h: 'Salida' }, { h: 'Símbolo' }, { h: 'Entrada' }, { h: 'Precio entrada', num: true },
+      { h: 'Precio salida', num: true }, { h: 'Duración', num: true }, { h: 'Resultado', num: true }, { h: '%', num: true },
+      { h: 'Motivo' }], rows);
+    $('trades-hint').textContent = (ops.length > shown.length
+      ? `Las ${shown.length} más recientes de ${d.resumen.operaciones}; todas están en paper_trades.csv`
+      : `${ops.length} operaciones, la más reciente primero`) + ' · horas en tu zona horaria';
+  }
+
+  function renderNote(d) {
+    const ref = d.referencia;
+    let txt = `Dinero virtual. Precios en vivo de Binance cada ${REFRESH_MS / 1000} s; las órdenes solo se ejecutan al cierre `
+      + `de cada vela de ${esc(d.estado.intervalo)}. Carpeta de estado: ${esc(d.estado.carpeta)}.`;
+    if (ref) {
+      txt += `<br>Referencia (${esc(ref.etiqueta)}): retorno ${pct(ref.retorno_pct)}, caída máxima ${plain(ref.max_dd_pct)} %, `
+        + `${ref.operaciones} operaciones, acierto ${plain(ref.acierto_pct, 0)} %, factor beneficio ${plain(ref.factor_beneficio)}.`
+        + (ref.mismos_parametros ? '' : ' <b>Aviso:</b> los parámetros del backtest no son los de este paper trading.');
+    } else {
+      txt += '<br>Sin referencia de backtest: ejecuta <code>backtest.py --validar --guardar-base</code> para comparar.';
+    }
+    if (d.precios && d.precios.error) txt += '<br><b>Precios en vivo no disponibles</b>; se usa el último cierre conocido.';
+    $('note').innerHTML = txt;
+  }
+
+  function render(d) {
+    const e = d.estado, pill = $('pill');
+    $('subtitle').textContent = `${e.simbolos.join(', ')} · velas ${e.intervalo} · dinero virtual`;
+    if (e.desactualizado) {
+      pill.className = 'pill bad'; pill.textContent = 'sin actualizar';
+      pill.title = 'paper_trader.py no está en marcha o no ha procesado la última vela cerrada';
+    } else if (e.pausado) {
+      pill.className = 'pill warn'; pill.textContent = 'pausado: sin compras nuevas'; pill.title = '';
+    } else {
+      pill.className = 'pill ok'; pill.textContent = 'activo'; pill.title = '';
+    }
+    renderTiles(d); drawCurve(d); drawBars(d); renderPeriods(d);
+    renderPositions(d); renderSymbols(d); renderTrades(d); renderNote(d);
+  }
+
+  function tick() {
+    const parts = [];
+    if (app.fetchedAt) parts.push(`actualizado hace ${Math.round((Date.now() - app.fetchedAt) / 1000)} s`);
+    const next = app.data && app.data.estado && app.data.estado.proximo_cierre_ms;
+    if (next) {
+      const left = next - Date.now();
+      if (left > 0) {
+        const s = Math.floor(left / 1000);
+        parts.push(`próxima vela en ${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`);
+      } else {
+        parts.push('vela cerrada: esperando al paper trader');
+      }
+    }
+    $('meta').textContent = parts.join(' · ');
+  }
+
+  async function refresh() {
+    try {
+      const resp = await fetch('/api/estado', { cache: 'no-store' });
+      const d = await resp.json();
+      app.fetchedAt = Date.now();
+      app.failed = false;
+      document.querySelector('.wrap').classList.remove('stale');
+      if (d.error) {
+        $('error').hidden = false;
+        $('error').textContent = d.error;
+        $('pill').className = 'pill bad'; $('pill').textContent = 'sin estado';
+        return;
+      }
+      app.data = d;
+      $('error').hidden = true;
+      render(d);
+    } catch (err) {
+      app.failed = true;
+      $('pill').className = 'pill bad'; $('pill').textContent = 'sin conexión con el panel';
+      document.querySelector('.wrap').classList.add('stale');  // se mantiene lo último visto, atenuado
+    }
+    tick();
+  }
+
+  let resizeTimer;
+  const redraw = () => { if (app.data) { drawCurve(app.data); drawBars(app.data); } };
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
+  // una pestaña cargada en segundo plano puede haberse dibujado con otro ancho
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') redraw(); });
+  setInterval(refresh, REFRESH_MS);
+  setInterval(tick, 1000);
+  refresh();
+})();
+</script>
+</body>
+</html>

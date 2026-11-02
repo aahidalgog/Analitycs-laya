@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "C:\\repositorios\\claude\\trading\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["dashboard.py", "--sin-navegador"],
+      "port": 8750
+    }
+  ]
+}
