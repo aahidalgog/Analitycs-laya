@@ -22,7 +22,7 @@ al acceso directo de Microsoft Store y falla).
 | 4. Validarla | `backtest.py --validar --guardar-base` | Ajusta parámetros en el primer 70 % del periodo y los prueba en el 30 % restante; guarda `estado/baseline.json` |
 | 5. Paper trading | `paper_trader.py` | Ejecuta la estrategia en vivo con capital virtual usando el mismo motor que el backtest |
 | 6. Validación continua | `paper_trader.py --informe` | Compara los resultados en vivo con los del backtest y avisa si se desvían |
-| 7. Panel en el navegador | `dashboard.py` | Página local (http://localhost:8750) con capital, operaciones, resultados por periodo y posiciones, actualizada cada 5 s con precios en vivo |
+| 7. Panel en el navegador | `dashboard.py` | Página local (http://localhost:8750) con el mercado en vivo de cada moneda (precio, cambio 24 h, minigráfica), capital, operaciones, resultados por periodo y posiciones; se actualiza cada 5 s |
 | Apoyo: libro de órdenes | `orderbook.py` | Muros de compra/venta del libro, desequilibrio compra/venta y perfil de volumen negociado (`--perfil 30`); `--vigilar 10` avisa de muros que aparecen o se retiran |
 
 ```bash

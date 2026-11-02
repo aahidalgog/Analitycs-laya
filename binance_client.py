@@ -96,6 +96,20 @@ class BinanceClient:
         return {t["symbol"]: float(t["price"])
                 for t in self._get("/api/v3/ticker/price", {"symbols": param})}
 
+    def tickers_24h_for(self, symbols):
+        """Ticker de 24 h solo de los símbolos indicados (peso 2 por símbolo, frente a 80 del listado completo)."""
+        param = json.dumps(list(symbols), separators=(",", ":"))
+        return {
+            t["symbol"]: {
+                "price": float(t["lastPrice"]),
+                "change_pct": float(t["priceChangePercent"]),
+                "high": float(t["highPrice"]),
+                "low": float(t["lowPrice"]),
+                "quote_volume": float(t["quoteVolume"]),
+            }
+            for t in self._get("/api/v3/ticker/24hr", {"symbols": param})
+        }
+
     def klines_raw(self, symbol, interval, limit=500, start_time=None, end_time=None):
         """Filas crudas de velas; start_time/end_time en milisegundos epoch (UTC)."""
         params = {"symbol": symbol, "interval": interval, "limit": limit}

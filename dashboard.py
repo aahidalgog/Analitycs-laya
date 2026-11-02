@@ -26,6 +26,8 @@ from paper_trader import DD_ALERT_FACTOR, Store
 
 HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
 PRICE_CACHE_SECONDS = 3     # los precios se piden a Binance como mucho cada 3 s
+SPARK_CACHE_SECONDS = 60    # las minigráficas de 24 h se renuevan cada minuto
+SPARK_INTERVAL, SPARK_POINTS = "5m", 288  # 24 h en velas de 5 minutos
 STALE_MINUTES = 15          # minutos tras un cierre de vela sin procesar => "sin actualizar"
 MAX_CURVE_POINTS = 1500
 MAX_TRADES = 500
@@ -70,19 +72,31 @@ class DashboardData:
     def __init__(self, store, client):
         self.store = store
         self.client = client
-        self._prices, self._prices_at, self._price_error = {}, 0.0, None
+        self._tickers, self._tickers_at, self._ticker_error = {}, 0.0, None
+        self._sparks, self._sparks_at = {}, 0.0
         self._lock = threading.Lock()
 
-    def prices(self, symbols):
+    def market(self, symbols):
+        """Tickers de 24 h (renovados cada pocos segundos) y cierres de 5 min de las últimas
+        24 h para las minigráficas (renovados cada minuto)."""
         with self._lock:
-            if time.time() - self._prices_at > PRICE_CACHE_SECONDS:
+            now = time.time()
+            if now - self._tickers_at > PRICE_CACHE_SECONDS:
                 try:
-                    self._prices = self.client.prices(symbols)
-                    self._price_error = None
+                    self._tickers = self.client.tickers_24h_for(symbols)
+                    self._ticker_error = None
                 except Exception as exc:  # sin red: se sigue con el último cierre conocido
-                    self._price_error = repr(exc)
-                self._prices_at = time.time()
-            return dict(self._prices), self._price_error
+                    self._ticker_error = repr(exc)
+                self._tickers_at = now
+            if now - self._sparks_at > SPARK_CACHE_SECONDS:
+                for sym in symbols:
+                    try:
+                        k = self.client.klines(sym, SPARK_INTERVAL, limit=SPARK_POINTS, closed_only=False)
+                        self._sparks[sym] = {"desde": k["open_time"][0], "cierres": k["close"]}
+                    except Exception:
+                        pass  # se conserva la última minigráfica conocida
+                self._sparks_at = now
+            return dict(self._tickers), dict(self._sparks), self._ticker_error
 
     def build(self):
         if not self.store.exists():
@@ -94,13 +108,22 @@ class DashboardData:
         symbols, interval = state["simbolos"], state["intervalo"]
         step = interval_ms(interval)
         now_ms = time.time() * 1000
-        prices, price_error = self.prices(symbols)
+        tickers, sparks, price_error = self.market(symbols)
 
-        cuentas, posiciones, total = {}, [], 0.0
+        cuentas, posiciones, mercado, total = {}, [], {}, 0.0
         for sym in symbols:
             acc = state["cuentas"][sym]
             ultimo = state["ultimo"].get(sym) or {}
-            price = prices.get(sym) or ultimo.get("precio")
+            ticker = tickers.get(sym) or {}
+            price = ticker.get("price") or ultimo.get("precio")
+            last_close = ultimo.get("precio")
+            mercado[sym] = {
+                "precio": price, "cambio_24h_pct": ticker.get("change_pct"),
+                "max_24h": ticker.get("high"), "min_24h": ticker.get("low"),
+                "volumen_24h": ticker.get("quote_volume"), "cierre_vela": last_close,
+                "desde_cierre_pct": (price / last_close - 1) * 100 if price and last_close else None,
+                "minigrafica": sparks.get(sym),
+            }
             pos = acc["position"]
             value = pos["qty"] * price if pos and price else 0.0
             equity = acc["cash"] + value
@@ -172,6 +195,7 @@ class DashboardData:
                 "carpeta": self.store.folder,
             },
             "resumen": resumen,
+            "mercado": mercado,
             "cuentas": cuentas,
             "posiciones": posiciones,
             "periodos": period_summary(trades, now_ms),

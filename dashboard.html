@@ -54,6 +54,14 @@
   @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .up { color: var(--text-up); }
   .down { color: var(--text-down); }
+  .section-title { font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+  .market { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .mcard .sym { font-size: 15px; font-weight: 600; }
+  .mcard .mprice { font-size: 28px; font-weight: 600; margin-top: 4px; }
+  .mcard .mdelta, .mcard .mmeta { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border);
+          color: var(--ink-2); margin-left: 6px; vertical-align: middle; }
+  .spark { width: 100%; height: 64px; margin-top: 8px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 12px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
           position: relative; min-width: 0; }
@@ -100,6 +108,9 @@
     <div class="tile hero" id="hero"></div>
     <div id="tiles" style="display: contents"></div>
   </section>
+
+  <div class="section-title" id="market-title"></div>
+  <section class="market" id="market"></section>
 
   <section class="grid">
     <div class="card wide">
@@ -369,6 +380,39 @@
       + `<div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`).join('');
   }
 
+  // --- mercado en vivo: una tarjeta por moneda con minigráfica de 24 h ---
+  function sparkSvg(closes, ref) {
+    if (!closes || closes.length < 2) return '<div class="empty">sin datos de minigráfica</div>';
+    // viewBox fijo estirado al ancho de la tarjeta; el trazo no se deforma gracias a vector-effect
+    const W = 300, H = 64, lo = Math.min(...closes), hi = Math.max(...closes), span = (hi - lo) || hi * 0.001;
+    const X = i => (i / (closes.length - 1) * W).toFixed(1), Y = v => (4 + (hi - v) / span * (H - 8)).toFixed(1);
+    const path = closes.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Y(v)}`).join('');
+    const refLine = (ref != null && ref >= lo && ref <= hi)
+      ? `<line x1="0" x2="${W}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="var(--axis)" vector-effect="non-scaling-stroke"/>` : '';
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="precio de las últimas 24 horas">`
+      + `<path d="${path}L${W},${H}L0,${H}Z" fill="var(--series)" fill-opacity="0.1"/>${refLine}`
+      + `<path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  function renderMarket(d) {
+    const m = d.mercado || {}, iv = esc(d.estado.intervalo);
+    $('market-title').textContent = `Mercado en vivo · precio cada ${REFRESH_MS / 1000} s · minigráfica de las últimas 24 h `
+      + `(velas de 5 min) · línea fina: último cierre de vela ${d.estado.intervalo}`;
+    $('market').innerHTML = d.estado.simbolos.map(sym => {
+      const x = m[sym] || {}, c = d.cuentas[sym] || {}, sp = x.minigrafica;
+      const chips = (c.regimen ? `<span class="chip">régimen ${esc(c.regimen)}</span>` : '')
+        + (c.emas ? `<span class="chip">EMAs ${esc(c.emas)}</span>` : '');
+      const d24 = x.cambio_24h_pct, dc = x.desde_cierre_pct;
+      const vol = x.volumen_24h == null ? '-' : (x.volumen_24h / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 0 }) + ' M';
+      return `<div class="card mcard"><div><span class="sym">${esc(sym)}</span>${chips}</div>`
+        + `<div class="mprice">${price(x.precio)}</div>`
+        + `<div class="mdelta"><span class="${cls(d24)}">${arrow(d24)}${pct(d24)} en 24 h</span>`
+        + (dc == null ? '' : ` · <span class="${cls(dc)}">${pct(dc)}</span> desde el último cierre ${iv}`) + `</div>`
+        + sparkSvg(sp && sp.cierres, x.cierre_vela)
+        + `<div class="mmeta">24 h: mín ${price(x.min_24h)} · máx ${price(x.max_24h)} · volumen ${vol} USDT</div></div>`;
+    }).join('');
+  }
+
   function renderPeriods(d) {
     const rows = Object.entries(d.periodos).map(([name, p]) => [
       name, String(p.operaciones), `<span class="up">${p.ganadas}</span>`, `<span class="down">${p.perdidas}</span>`,
@@ -451,7 +495,7 @@
     } else {
       pill.className = 'pill ok'; pill.textContent = 'activo'; pill.title = '';
     }
-    renderTiles(d); drawCurve(d); drawBars(d); renderPeriods(d);
+    renderTiles(d); renderMarket(d); drawCurve(d); drawBars(d); renderPeriods(d);
     renderPositions(d); renderSymbols(d); renderTrades(d); renderNote(d);
   }
 
