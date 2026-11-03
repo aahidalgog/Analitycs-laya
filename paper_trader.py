@@ -34,6 +34,8 @@ from utils import fmt, fmt_pct, fmt_price, render_table
 DEFAULT_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
 WINDOW = 1000        # velas por ciclo (máximo de la API): cubre el calentamiento y cortes largos
 RETRY_SECONDS = 60   # espera tras un error de red antes de reintentar
+WAIT_CHUNK_SECONDS = 30   # la espera hasta la siguiente vela se hace en tramos cortos comprobando el reloj real
+LATE_WARN_SECONDS = 120   # retraso del ciclo a partir del cual se anota en el registro
 MIN_TRADES_JUDGE = 20  # operaciones mínimas para comparar acierto y beneficio con el backtest
 DD_ALERT_FACTOR = 1.5  # caída en vivo > 1,5 x caída del backtest => alerta
 TRADE_FIELDS = ["symbol", "entry_time", "exit_time", "entry_price", "exit_price", "qty", "pnl",
@@ -207,7 +209,7 @@ def print_status(state):
         if not u:
             continue
         total += u["capital"]
-        last_candle = max(last_candle or 0, u["vela"])
+        last_candle = max(last_candle or 0, u["vela"])  # apertura de la última vela procesada
         if u["entrada"]:
             position = f"compra a {fmt_price(u['entrada'])}"
         elif u["pendiente"] == "compra":
@@ -223,9 +225,20 @@ def print_status(state):
         return
     change = (total / state["capital_inicial"] - 1) * 100
     print(f"\nPaper trading · velas {state['intervalo']} · última vela cerrada "
-          f"{fmt_time(last_candle)} UTC · capital {total:,.2f} USDT ({fmt_pct(change)}) · "
+          f"{fmt_time(last_candle + interval_ms(state['intervalo']))} UTC · capital {total:,.2f} USDT ({fmt_pct(change)}) · "
           f"{'PAUSADO (sin compras nuevas)' if state['pausado'] else 'activo'}")
     print(render_table(cols, rows))
+
+
+def wait_until(target):
+    """Duerme hasta `target` (segundos de epoch) comprobando el reloj real en tramos cortos.
+    En Windows, time.sleep no avanza mientras el equipo está suspendido: una sola espera larga
+    despertaría tan tarde como durase la suspensión. Devuelve los segundos de retraso al despertar."""
+    while True:
+        remaining = target - time.time()
+        if remaining <= 0:
+            return -remaining
+        time.sleep(min(remaining, WAIT_CHUNK_SECONDS))
 
 
 def run_loop(store, client, once):
@@ -245,10 +258,12 @@ def run_loop(store, client, once):
         step = interval_ms(state["intervalo"])
         # la vela en curso abrió en última+step y cierra en última+2·step
         next_close = max(last_times) + 2 * step if last_times else time.time() * 1000 + step
-        wait = max(next_close / 1000 - time.time() + 5, 5)
-        print(f"Próximo cierre de vela: {fmt_time(next_close)} UTC; esperando {wait / 60:.1f} min "
+        target = max(next_close / 1000 + 5, time.time() + 5)
+        print(f"Próximo cierre de vela: {fmt_time(next_close)} UTC; esperando {(target - time.time()) / 60:.1f} min "
               f"(Ctrl+C para salir)", flush=True)
-        time.sleep(wait)
+        late = wait_until(target)
+        if late > LATE_WARN_SECONDS:
+            store.log(f"ciclo retrasado {late / 60:.0f} min (equipo suspendido o sin CPU); se procesan las velas pendientes")
 
 
 # --- informe de validación ----------------------------------------------------
