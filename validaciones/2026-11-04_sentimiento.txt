@@ -1,0 +1,88 @@
+Validación de la capa de sentimiento · velas 4h · capital 10,000 USDT (3,333 por símbolo)
+Fear & Greed: 3195 días, 2018-02-01 -> 2026-11-04
+Funding BTCUSDT: 7836 liquidaciones, 2019-09-10 -> 2026-11-04
+Funding ETHUSDT: 7602 liquidaciones, 2019-11-27 -> 2026-11-04
+Funding SOLUSDT: 6803 liquidaciones, 2020-09-13 -> 2026-11-04
+Retornos medidos sobre aperturas de velas 4h, sin comisiones; los filtros sí pasan por el motor completo (comisión, deslizamiento, stop).
+
+--- Fear & Greed y retornos posteriores (entrada en la apertura de las 04:00 UTC del día del dato) ---
+rango del índice          días  BTC 1d  BTC 7d  BTC 30d  BTC 30d > 0  ETH 30d  SOL 30d
+miedo extremo (0-24)       679  +0.15%  +0.81%   +3.19%          60%   +5.36%   -1.79%
+miedo (25-44)              921  -0.12%  -0.11%   +0.46%          48%   -1.68%   +1.67%
+neutral (45-55)            507  +0.17%  +0.60%   +4.16%          55%   +1.80%   +9.63%
+codicia (56-75)            806  +0.27%  +1.21%   +5.02%          55%   +8.07%  +23.46%
+codicia extrema (76-100)   282  +0.32%  +3.58%  +12.82%          59%  +15.27%  +40.06%
+todos los días            3195  +0.12%  +0.86%   +3.87%          54%   +4.33%  +12.99%
+
+--- Funding medio de 3 días de BTCUSDT y retornos posteriores (entrada en la vela que abre en la liquidación) ---
+rango del funding        liquidaciones      1d       7d      30d  30d > 0
+negativo (<= -0,01 %)               87  +2.13%  +10.86%  +25.03%      92%
+algo negativo                      798  +0.28%   +2.11%   +7.80%      71%
+normal (0 a 0,01 %)               5314  +0.05%   +0.49%   +4.10%      56%
+alto (0,01 a 0,03 %)              1006  +0.26%   +1.16%   +2.91%      47%
+muy alto (> 0,03 %)                631  +0.02%   +0.84%   +0.42%      46%
+todas las liquidaciones           7836  +0.12%   +0.89%   +4.26%      56%
+
+--- Funding medio de 3 días de ETHUSDT y retornos posteriores (entrada en la vela que abre en la liquidación) ---
+rango del funding        liquidaciones      1d      7d      30d  30d > 0
+negativo (<= -0,01 %)               75  -0.89%  -3.16%   -5.98%      24%
+algo negativo                      726  +0.27%  +1.89%   +1.50%      50%
+normal (0 a 0,01 %)               5035  +0.08%  +0.58%   +5.14%      54%
+alto (0,01 a 0,03 %)               999  +0.26%  +2.87%  +12.44%      57%
+muy alto (> 0,03 %)                767  +0.69%  +4.36%  +13.54%      61%
+todas las liquidaciones           7602  +0.18%  +1.35%   +6.51%      55%
+
+--- Funding medio de 3 días de SOLUSDT y retornos posteriores (entrada en la vela que abre en la liquidación) ---
+rango del funding        liquidaciones      1d       7d      30d  30d > 0
+negativo (<= -0,01 %)              635  +0.45%   +4.82%  +28.41%      55%
+algo negativo                     1326  +0.06%   -0.13%   +4.83%      48%
+normal (0 a 0,01 %)               3554  +0.04%   +0.47%   +4.69%      48%
+alto (0,01 a 0,03 %)               802  +0.49%   +5.15%  +27.95%      48%
+muy alto (> 0,03 %)                486  +2.21%  +12.97%  +52.02%      72%
+todas las liquidaciones           6803  +0.29%   +2.21%  +13.17%      51%
+
+Parámetros de la estrategia: {'entrada': 'cruce', 'ema_rapida': 10, 'ema_lenta': 100, 'ema_tendencia': 200, 'adx_min': 0, 'adx_periodo': 14, 'ruptura_n': 20, 'atr_periodo': 14, 'stop_atr': 4.0, 'riesgo_pct': 2.0} (base del paper trading)
+
+--- Estrategia con filtro de entradas · desde 2018-02-01 (inicio del índice) ---
+filtro de entradas                                  retorno  caída máx  ops  acierto  F.benef  Sharpe  dif. retorno
+sin filtro                                         +235.17%     10.19%  399   33.58%    2.357   1.546             -
+sin codicia extrema (F&G >= 76)                    +194.05%     10.37%  437   32.95%    2.149   1.382       -41.12%
+sin miedo extremo (F&G <= 24)                      +233.63%     10.72%  372   33.87%    2.432   1.564        -1.54%
+sin funding muy alto (> 0,03 %)                    +236.01%     10.36%  422   32.94%    2.249   1.529        +0.84%
+sin funding negativo (< 0)                         +206.56%        12%  399   34.34%    2.198   1.477       -28.61%
+combinado: ni codicia extrema ni funding muy alto  +207.43%     10.44%  419   33.17%     2.21    1.44       -27.74%
+Comprar y mantener en el periodo: +1221.73% (caída 94.11%)
+
+--- Estrategia con filtro de entradas · desde 2021-01-01 ---
+filtro de entradas                                  retorno  caída máx  ops  acierto  F.benef  Sharpe  dif. retorno
+sin filtro                                         +123.21%     9.982%  297   33.33%     2.23   1.448             -
+sin codicia extrema (F&G >= 76)                    +117.02%     10.17%  337   32.64%     2.09   1.385        -6.19%
+sin miedo extremo (F&G <= 24)                      +125.56%     9.997%  276    33.7%    2.338   1.488        +2.35%
+sin funding muy alto (> 0,03 %)                    +125.26%     10.07%  310   31.94%    2.134   1.438        +2.05%
+sin funding negativo (< 0)                          +92.30%     11.68%  300      34%    1.964   1.297       -30.91%
+combinado: ni codicia extrema ni funding muy alto  +121.43%     10.14%  321   32.71%    2.127   1.424        -1.78%
+Comprar y mantener en el periodo: +2140.84% (caída 95.53%)
+
+--- Estrategia con filtro de entradas · fuera de muestra de la base (desde 2025-01-31 16:48) ---
+filtro de entradas                                 retorno  caída máx  ops  acierto  F.benef  Sharpe  dif. retorno
+sin filtro                                         +16.20%     10.42%   90   33.33%    1.724  0.9971             -
+sin codicia extrema (F&G >= 76)                    +15.16%     10.44%   96   31.25%    1.655  0.9319        -1.04%
+sin miedo extremo (F&G <= 24)                      +15.95%      10.6%   78   33.33%    1.771   1.018        -0.25%
+sin funding muy alto (> 0,03 %)                    +16.20%     10.42%   90   33.33%    1.724  0.9971        +0.00%
+sin funding negativo (< 0)                         +16.64%     11.74%   93   35.48%    1.652  0.9745        +0.44%
+combinado: ni codicia extrema ni funding muy alto  +15.16%     10.44%   96   31.25%    1.655  0.9319        -1.04%
+Comprar y mantener en el periodo: -38.69% (caída 63.8%)
+
+Lectura de los filtros:
+  - desde 2018-02-01 (inicio del índice):
+      mejoran el retorno sin aumentar la caída: ninguno
+      empeoran el retorno: sin codicia extrema (F&G >= 76), sin miedo extremo (F&G <= 24), sin funding negativo (< 0), combinado: ni codicia extrema ni funding muy alto
+  - desde 2021-01-01:
+      mejoran el retorno sin aumentar la caída: ninguno
+      empeoran el retorno: sin codicia extrema (F&G >= 76), sin funding negativo (< 0), combinado: ni codicia extrema ni funding muy alto
+  - fuera de muestra de la base (desde 2025-01-31 16:48):
+      mejoran el retorno sin aumentar la caída: ninguno
+      empeoran el retorno: sin codicia extrema (F&G >= 76), sin miedo extremo (F&G <= 24), combinado: ni codicia extrema ni funding muy alto
+
+--- Titulares clasificados con Laya ---
+0 lecturas con puntuación en estado\sentimiento.csv; hacen falta al menos 30 (unos 5 días con una lectura cada 4 h) para medir si anticipan el precio. No hay histórico gratuito de titulares, así que esta parte solo se valida hacia delante.

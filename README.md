@@ -24,6 +24,7 @@ al acceso directo de Microsoft Store y falla).
 | 6. Validación continua | `paper_trader.py --informe` | Compara los resultados en vivo con los del backtest y avisa si se desvían |
 | 7. Panel en el navegador | `dashboard.py` | Página local (http://localhost:8750) con el mercado en vivo de cada moneda (precio, cambio 24 h, minigráfica), capital, operaciones, resultados por periodo y posiciones; se actualiza cada 5 s |
 | Apoyo: libro de órdenes | `orderbook.py` | Muros de compra/venta del libro, desequilibrio compra/venta y perfil de volumen negociado (`--perfil 30`); `--vigilar 10` avisa de muros que aparecen o se retiran |
+| Apoyo: sentimiento | `sentimiento.py` | Fear & Greed, funding y ratio largos/cortos de futuros, y titulares clasificados con Laya; `--validar` mide si anticipan el precio y si sirven de filtro de entradas; `--cada 4` registra una lectura por vela |
 
 ```bash
 .venv\Scripts\python.exe backtest.py --simbolos BTCUSDT ETHUSDT SOLUSDT --intervalo 4h --desde 2021-01-01 --operaciones
@@ -43,6 +44,14 @@ al acceso directo de Microsoft Store y falla).
 
 ```bash
 .venv\Scripts\python.exe dashboard.py
+```
+
+```bash
+.venv\Scripts\python.exe sentimiento.py --validar --guardar
+```
+
+```bash
+.venv\Scripts\python.exe sentimiento.py --cada 4
 ```
 
 El panel solo lee los archivos de `estado/` y los precios públicos de Binance; el paper trading
@@ -67,6 +76,39 @@ Seguimiento de tendencia, solo largos, en velas de 4h:
 - **Ejecución:** señales al cierre de vela, órdenes en la apertura siguiente; 0,1 % de comisión
   y 0,05 % de deslizamiento por operación.
 
+## Capa de sentimiento (`sentimiento.py`)
+
+Contexto de mercado que no sale de las velas, con fuentes públicas y sin claves:
+
+- **Fear & Greed** de alternative.me (diario desde 2018).
+- **Funding** de los perpetuos USDT-M de Binance (cada 8 h desde 2019) y **ratio de cuentas largas/cortas** (30 días).
+- **Titulares** de Google News, Cointelegraph, Decrypt, Bitcoin Magazine y CoinDesk de las últimas 48 h,
+  clasificados con [Laya](https://huggingface.co/convaiinnovations/laya), un clasificador local no generativo.
+  Necesita `pip install -r requirements-sentimiento.txt` (unos 2 GB con torch para CPU) y descarga el modelo
+  inglés (~850 MB) la primera vez. Cada titular recibe probabilidades de ser buena o mala noticia para los precios
+  y de ser relevante para BTC/ETH/SOL; la puntuación de la lectura va de -1 a +1 y pondera cada titular por su relevancia.
+
+`sentimiento.py` imprime la lectura actual y la añade a `estado/sentimiento.csv` (una fila por lectura),
+`estado/titulares.csv` (cada titular con sus probabilidades) y `estado/sentimiento.json`. Con `--cada 4` repite la
+lectura dos minutos después de cada cierre de vela de 4h; con `--sin-laya` no clasifica titulares.
+
+`sentimiento.py --validar --guardar` responde con el histórico a dos preguntas y guarda el informe en `validaciones/`:
+qué retornos siguieron a cada rango del índice y del funding, y si usarlos como filtro de entradas mejora la
+estrategia (pasa por el mismo motor que el backtest). Resultado al 2026-11-04 (`validaciones/2026-11-04_sentimiento.txt`):
+
+- Ningún filtro mejora el retorno sin aumentar la caída en ninguno de los tres periodos probados. Bloquear compras
+  en "codicia extrema" perjudica: esos días anticiparon los mejores retornos a 30 días (BTC +12,8 % de media frente
+  a +3,9 % del conjunto de días). La estrategia sigue tendencias y la codicia acompaña a las tendencias.
+- El funding muy alto precede a retornos flojos en BTC pero fuertes en ETH y SOL: no es una regla estable.
+- Por eso las lecturas se registran como contexto y no bloquean compras del paper trading.
+- Los titulares no tienen histórico gratuito: solo se validan hacia delante. Cuando `sentimiento.csv` tenga 30
+  lecturas o más, `--validar` mide la correlación de la puntuación con el retorno posterior de BTC.
+
+Sobre Laya sin ajuste: en una prueba de cordura con 30 titulares de etiqueta evidente acierta 26 (y el signo
+alcista/bajista en 19 de 20), y separa titulares de mercado de titulares ajenos en 16 de 20. Son casos fáciles; con
+titulares reales será menos preciso, y sus probabilidades vienen sin calibrar. Mejorarlo pasa por etiquetar unos
+cientos de filas de `titulares.csv` y ajustar el modelo con ellas.
+
 ## Archivos
 
 - `binance_client.py`: API REST pública (tickers, libro, velas).
@@ -74,8 +116,9 @@ Seguimiento de tendencia, solo largos, en velas de 4h:
 - `indicators.py`: EMA, RSI, ATR, ADX, máximos móviles (serie completa y último valor).
 - `engine.py`: cuenta virtual, motor vela a vela y métricas. Lo comparten backtest y paper trading.
 - `dashboard.py` + `dashboard.html`: servidor local y página del panel (sin dependencias externas).
+- `sentimiento.py`: capa de sentimiento (Fear & Greed, funding, ratio largos/cortos, titulares con Laya) y su validación.
 - `estado/`: `baseline.json` (referencia del backtest), `paper_state.json`, `paper_trades.csv`,
-  `paper_equity.csv`, `paper_log.txt`.
+  `paper_equity.csv`, `paper_log.txt`, `sentimiento.csv`, `titulares.csv`, `sentimiento.json`.
 
 ## Límites que conviene tener presentes
 
@@ -88,4 +131,6 @@ Seguimiento de tendencia, solo largos, en velas de 4h:
   de ±1 % del precio) y solo muestra órdenes límite visibles de Binance Spot. Los muros
   pueden retirarse antes de ejecutarse y no hay histórico del libro, así que no se pueden
   backtestear; úsalos como contexto, no como señal.
+- La capa de sentimiento es contexto: en el histórico ningún filtro por Fear & Greed o funding mejora la
+  estrategia, y el clasificador de titulares funciona sin ajuste pero es poco preciso. No interviene en las compras.
 - Pasar a dinero real es una decisión tuya; estos scripts no lo hacen ni lo recomiendan.

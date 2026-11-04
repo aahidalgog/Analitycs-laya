@@ -1,4 +1,5 @@
 """Utilidades de formato compartidas por los scripts."""
+import time
 import math
 
 from indicators import isnan
@@ -40,3 +41,14 @@ def render_table(cols, rows):
         lines.append("  ".join(v.ljust(w) if i == 0 else v.rjust(w)
                                for i, (v, w) in enumerate(zip(line, widths))))
     return "\n".join(lines)
+
+
+def wait_until(target, chunk=30):
+    """Duerme hasta `target` (segundos de epoch) comprobando el reloj real en tramos de `chunk` segundos.
+    En Windows, time.sleep no avanza mientras el equipo está suspendido: una sola espera larga despertaría
+    tan tarde como durase la suspensión. Devuelve los segundos de retraso al despertar."""
+    while True:
+        remaining = target - time.time()
+        if remaining <= 0:
+            return -remaining
+        time.sleep(min(remaining, chunk))

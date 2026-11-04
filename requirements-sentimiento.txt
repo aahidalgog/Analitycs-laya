@@ -1,0 +1,3 @@
+# Capa de sentimiento (sentimiento.py): clasificador Laya con torch (CPU) y transformers, ~2 GB de descarga.
+# El resto del proyecto no lo necesita: pip install -r requirements-sentimiento.txt solo si se usa.
+laya>=0.4.22
