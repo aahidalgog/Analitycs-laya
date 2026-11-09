@@ -86,6 +86,15 @@
   .error { background: var(--surface); border: 1px solid var(--critical); border-radius: 10px;
            padding: 14px 16px; margin-bottom: 12px; }
   .stale { opacity: 0.6; }
+  .stiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 8px 0 10px; }
+  .stiles .tile .value { font-size: 22px; }
+  .flags { margin: 2px 0 10px; }
+  .flags .chip { margin: 0 6px 6px 0; }
+  .heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .heads h3 { font-size: 12px; font-weight: 500; color: var(--muted); margin: 0 0 4px; }
+  .heads ul { margin: 0; padding-left: 18px; }
+  .heads li { font-size: 13px; margin: 0 0 4px; }
+  .heads .src { color: var(--muted); font-size: 12px; }
   @media (max-width: 560px) {
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tile.hero .value { font-size: 30px; }
@@ -111,6 +120,14 @@
 
   <div class="section-title" id="market-title"></div>
   <section class="market" id="market"></section>
+
+  <section class="grid">
+    <div class="card wide">
+      <h2>Sentimiento y posicionamiento</h2>
+      <div class="hint" id="sentiment-hint"></div>
+      <div id="sentiment"></div>
+    </div>
+  </section>
 
   <section class="grid">
     <div class="card wide">
@@ -469,6 +486,45 @@
       : `${ops.length} operaciones, la más reciente primero`) + ' · horas en tu zona horaria';
   }
 
+  // --- sentimiento: última lectura de sentimiento.py (contexto, no decide compras) ---
+  function renderSentiment(d) {
+    const s = d.sentimiento, hint = $('sentiment-hint'), box = $('sentiment');
+    if (!s) {
+      hint.textContent = 'Sin lecturas: arranca sentimiento.py --cada 4 para registrar una por vela.';
+      box.innerHTML = '';
+      return;
+    }
+    hint.innerHTML = `Última lectura ${dateShort(Date.parse(s.fecha))}`
+      + (s.desactualizado ? ' · <b>sin actualizar</b>: sentimiento.py no está en marcha' : '')
+      + ' · puntuación compuesta de -100 (miedo extremo) a +100 (codicia extrema): 30 % titulares, 15 % velocidad de menciones, '
+      + '30 % Fear & Greed, 25 % funding invertido · contexto: en el histórico ningún filtro de sentimiento mejora la estrategia, no bloquea compras.';
+    const signed = v => v == null ? '-' : (v > 0 ? '+' : '') + plain(v, 0);
+    const compCls = v => v == null ? '' : v <= -30 ? 'down' : v >= 30 ? 'up' : '';
+    const tiles = [{ label: 'Fear & Greed', value: s.fng == null ? '-' : String(s.fng),
+                     delta: `${esc(s.fng_clase || '')} · media 7 días ${plain(s.fng_media7, 0)}` }];
+    for (const sym of d.estado.simbolos) {
+      const c = s[`compuesto_${sym}`], lab = (s.compuesto_etiqueta || {})[sym] || '';
+      const f = s[`funding_${sym}`], r = s[`ratio_ls_${sym}`], p = s[`puntuacion_${sym}`];
+      tiles.push({ label: `Compuesto ${esc(sym)}`, value: `<span class="${compCls(c)}">${signed(c)}</span>`,
+                   delta: `${esc(lab)} · titulares ${p == null ? '-' : (p > 0 ? '+' : '') + plain(p)} · funding ${f == null ? '-' : plain(f, 4)} % · L/C ${plain(r)}` });
+    }
+    tiles.push({ label: 'Titulares 48 h', value: s.titulares == null ? '-' : String(s.titulares),
+                 delta: s.alcistas == null ? 'sin clasificar'
+                   : `<span class="up">${s.alcistas} alcistas</span> · <span class="down">${s.bajistas} bajistas</span> · ${s.neutrales} neutrales · velocidad ${plain(s.velocidad)}x` });
+    const flags = (s.banderas_lista && s.banderas_lista.length)
+      ? s.banderas_lista.map(f => `<span class="chip">${esc(f)}</span>`).join('')
+      : '<span class="chip">sin banderas de posicionamiento</span>';
+    const ex = s.titulares_extremos || {};
+    const list = (items, key) => (items && items.length)
+      ? `<ul>${items.slice(0, 3).map(h => `<li>${esc(h.titulo)} <span class="src">· ${esc(h.fuente)} · ${Math.round(h.p * 100)} % ${key}</span></li>`).join('')}</ul>`
+      : '<div class="empty">sin titulares</div>';
+    box.innerHTML = `<div class="stiles">${tiles.map(t => `<div class="tile"><div class="label">${t.label}</div>`
+        + `<div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`).join('')}</div>`
+      + `<div class="flags">${flags}</div>`
+      + `<div class="heads"><div><h3>Titulares más bajistas</h3>${list(ex.bajistas, 'bajista')}</div>`
+      + `<div><h3>Titulares más alcistas</h3>${list(ex.alcistas, 'alcista')}</div></div>`;
+  }
+
   function renderNote(d) {
     const ref = d.referencia;
     let txt = `Dinero virtual. Precios en vivo de Binance cada ${REFRESH_MS / 1000} s; las órdenes solo se ejecutan al cierre `
@@ -495,7 +551,7 @@
     } else {
       pill.className = 'pill ok'; pill.textContent = 'activo'; pill.title = '';
     }
-    renderTiles(d); renderMarket(d); drawCurve(d); drawBars(d); renderPeriods(d);
+    renderTiles(d); renderMarket(d); renderSentiment(d); drawCurve(d); drawBars(d); renderPeriods(d);
     renderPositions(d); renderSymbols(d); renderTrades(d); renderNote(d);
   }
 

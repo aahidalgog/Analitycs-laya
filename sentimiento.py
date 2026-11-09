@@ -5,6 +5,9 @@ Fuentes públicas, sin claves:
   - Funding de los perpetuos USDT-M de Binance (cada 8 h desde 2019-09) y ratio de cuentas largas/cortas (30 días).
   - Titulares por RSS (Google News, Cointelegraph, Decrypt, Bitcoin Magazine, CoinDesk) clasificados con Laya.
 
+Cada lectura incluye además la puntuación compuesta (-100..+100) y las banderas de posicionamiento del skill
+sentiment-analysis; son contexto, no bloquean compras.
+
 Usos:
   sentimiento.py              lectura actual; la guarda en estado/sentimiento.csv, titulares.csv y sentimiento.json
   sentimiento.py --validar    ¿anticipan los retornos F&G y funding? ¿mejoran la estrategia como filtro de entradas?
@@ -95,7 +98,17 @@ QUESTIONS = {
 READING_FIELDS = (["fecha", "fng", "fng_clase", "fng_media7"]
                   + [f"{p}_{s}" for s in SYMBOLS for p in ("funding", "ratio_ls")]
                   + ["titulares", "alcistas", "bajistas", "neutrales", "puntuacion"]
-                  + [f"puntuacion_{s}" for s in SYMBOLS])
+                  + [f"puntuacion_{s}" for s in SYMBOLS]
+                  + ["velocidad"] + [f"compuesto_{s}" for s in SYMBOLS] + ["banderas"])
+# Puntuación compuesta y banderas de posicionamiento (metodología del skill sentiment-analysis). Son contexto:
+# en el histórico (--validar) ningún filtro de sentimiento mejora la estrategia.
+COMPOSITE_WEIGHTS = {"social": 0.30, "velocidad": 0.15, "fng": 0.30, "funding": 0.25}
+COMPOSITE_LABELS = [(-70, "miedo extremo"), (-30, "miedo"), (30, "neutral"), (70, "codicia")]  # > 70: codicia extrema
+VELOCITY_DAYS = 7            # lecturas anteriores que forman la base de la velocidad de menciones
+VELOCITY_MIN_READINGS = 3
+CROWDED_LS = 2.0             # ratio de cuentas largas/cortas a partir del cual el skill habla de largos apiñados
+CROWDED_LS_SHORT = 0.5
+CROWDED_FUNDING = 0.05       # % por 8 h; con el ratio apiñado, riesgo de liquidaciones en cadena o de short squeeze
 TITULAR_FIELDS = ["lectura", "publicado", "fuente", "titulo", "etiqueta", "confianza",
                   "p_alcista", "p_bajista", "p_neutral", "p_mercado", "activos"]
 
@@ -310,14 +323,90 @@ def aggregate(headlines):
             "n_activo": {sym: sum(sym in h["activos"] for h in headlines) for sym in SYMBOLS}}
 
 
+def composite_score(polarity, velocity, fng, funding_pct):
+    """Puntuación compuesta del skill sentiment-analysis, de -100 (miedo extremo) a +100 (codicia extrema):
+    0,30 polaridad de titulares + 0,15 velocidad de menciones + 0,30 Fear & Greed + 0,25 funding invertido
+    (funding alto = codicia). Cada componente va de -1 a +1; el funding se expresa en % por 8 h, la escala que
+    documenta el skill. Sin titulares clasificados la polaridad cuenta como neutra."""
+    s_social = max(-1.0, min(1.0, polarity or 0.0))
+    s_velocity = min((velocity or 1.0) / 10.0, 1.0)
+    s_fng = (fng - 50) / 50.0
+    s_funding = max(-1.0, min(1.0, -10.0 * (funding_pct or 0.0)))
+    w = COMPOSITE_WEIGHTS
+    raw = w["social"] * s_social + w["velocidad"] * s_velocity + w["fng"] * s_fng + w["funding"] * s_funding
+    return round(raw * 100, 1)
+
+
+def composite_label(score):
+    for limit, name in COMPOSITE_LABELS:
+        if score <= limit:
+            return name
+    return "codicia extrema"
+
+
+def mention_velocity(path, now, n_headlines):
+    """Titulares de la ventana actual frente a la media de las lecturas de los últimos VELOCITY_DAYS días
+    (1,0 si hay menos de VELOCITY_MIN_READINGS lecturas). Sustituye a la velocidad de menciones del skill,
+    que necesitaría redes sociales."""
+    if not os.path.exists(path):
+        return 1.0
+    since = now.timestamp() - VELOCITY_DAYS * 86_400
+    base = []
+    with open(path, encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            try:
+                if datetime.fromisoformat(row["fecha"]).timestamp() >= since and float(row["titulares"]) > 0:
+                    base.append(float(row["titulares"]))
+            except (KeyError, ValueError):
+                continue
+    if len(base) < VELOCITY_MIN_READINGS:
+        return 1.0
+    return n_headlines / statistics.mean(base)
+
+
+def positioning_flags(reading):
+    """Banderas de posicionamiento del skill: largos apiñados (ratio de cuentas largas/cortas > 2; con funding
+    > 0,05 %/8h, riesgo de liquidaciones en cadena) y cortos apiñados (ratio < 0,5; con funding < -0,05 %,
+    riesgo de short squeeze)."""
+    flags = []
+    for sym in SYMBOLS:
+        ratio, funding = reading.get(f"ratio_ls_{sym}"), reading.get(f"funding_{sym}")
+        if ratio is None:
+            continue
+        if ratio > CROWDED_LS:
+            extra = " y funding alto: riesgo de liquidaciones" if funding is not None and funding > CROWDED_FUNDING else ""
+            flags.append(f"{sym}: largos apiñados (L/C {ratio:.2f}{extra})")
+        elif ratio < CROWDED_LS_SHORT:
+            extra = (" y funding negativo: riesgo de short squeeze"
+                     if funding is not None and funding < -CROWDED_FUNDING else "")
+            flags.append(f"{sym}: cortos apiñados (L/C {ratio:.2f}{extra})")
+    return flags
+
+
 # --- lectura actual --------------------------------------------------------------
 
 def append_csv(path, fieldnames, rows):
-    new = not os.path.exists(path)
+    """Añade filas; si el archivo existe con menos columnas, lo reescribe con las nuevas (vacías en las filas viejas)."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    header = list(fieldnames)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as fh:
+            reader = csv.DictReader(fh)
+            header = list(reader.fieldnames or [])
+            missing = [f for f in fieldnames if f not in header]
+            old = list(reader) if missing else None
+        if missing:
+            header += missing
+            tmp = path + ".tmp"
+            with open(tmp, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=header, restval="")
+                writer.writeheader()
+                writer.writerows(old)
+            os.replace(tmp, path)
+            print(f"  {os.path.basename(path)}: columnas nuevas {', '.join(missing)}")
     with open(path, "a", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fieldnames)
-        if new:
+        writer = csv.DictWriter(fh, fieldnames=header, restval="", extrasaction="ignore")
+        if fh.tell() == 0:
             writer.writeheader()
         writer.writerows(rows)
 
@@ -400,7 +489,21 @@ def snapshot(state_dir, agent=None, use_laya=True):
     for sym in SYMBOLS:
         s = agg["por_activo"][sym] if agg else None
         reading[f"puntuacion_{sym}"] = round(s, 3) if s is not None else None
-    append_csv(os.path.join(state_dir, "sentimiento.csv"), READING_FIELDS, [reading])
+    csv_path = os.path.join(state_dir, "sentimiento.csv")
+    velocity = mention_velocity(csv_path, now, len(headlines))
+    reading["velocidad"] = round(velocity, 2)
+    for sym in SYMBOLS:
+        reading[f"compuesto_{sym}"] = composite_score(reading[f"puntuacion_{sym}"], velocity, fng_v,
+                                                      reading[f"funding_{sym}"])
+    flags = positioning_flags(reading)
+    reading["banderas"] = "; ".join(flags)
+    print(f"\nPuntuación compuesta (-100 miedo extremo .. +100 codicia extrema; 30 % titulares, 15 % velocidad de "
+          f"menciones, 30 % F&G, 25 % funding invertido) · velocidad de menciones {velocity:.2f}x"
+          + ("" if agg else " · sin titulares clasificados: componente social neutro"))
+    print("  " + " · ".join(f"{sym} {reading[f'compuesto_{sym}']:+.1f} {composite_label(reading[f'compuesto_{sym}'])}"
+                            for sym in SYMBOLS))
+    print("Banderas de posicionamiento: " + ("; ".join(flags) if flags else "ninguna"))
+    append_csv(csv_path, READING_FIELDS, [reading])
     extremes = {}
     if agg:
         ranked = sorted(headlines, key=lambda h: h["p_alcista"] - h["p_bajista"])
@@ -408,7 +511,9 @@ def snapshot(state_dir, agent=None, use_laya=True):
                                  for h in ranked[:5]],
                     "alcistas": [{"fuente": h["fuente"], "titulo": h["titulo"], "p": round(h["p_alcista"], 3)}
                                  for h in ranked[-5:][::-1]]}
-    _write_cache(os.path.join(state_dir, "sentimiento.json"), {**reading, "titulares_extremos": extremes})
+    _write_cache(os.path.join(state_dir, "sentimiento.json"),
+                 {**reading, "titulares_extremos": extremes, "banderas_lista": flags,
+                  "compuesto_etiqueta": {sym: composite_label(reading[f"compuesto_{sym}"]) for sym in SYMBOLS}})
     return agent
 
 

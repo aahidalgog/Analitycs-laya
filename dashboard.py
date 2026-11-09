@@ -31,6 +31,7 @@ SPARK_INTERVAL, SPARK_POINTS = "5m", 288  # 24 h en velas de 5 minutos
 STALE_MINUTES = 15          # minutos tras un cierre de vela sin procesar => "sin actualizar"
 MAX_CURVE_POINTS = 1500
 MAX_TRADES = 500
+SENTIMENT_STALE_HOURS = 9   # dos lecturas de 4 h sin novedades => la tarjeta de sentimiento avisa
 
 
 def clean(obj):
@@ -97,6 +98,22 @@ class DashboardData:
                         pass  # se conserva la última minigráfica conocida
                 self._sparks_at = now
             return dict(self._tickers), dict(self._sparks), self._ticker_error
+
+    def sentiment(self):
+        """Última lectura de sentimiento.py (sentimiento.json en la carpeta de estado), si existe.
+        Es contexto: el paper trading no la usa para decidir."""
+        path = os.path.join(self.store.folder, "sentimiento.json")
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as fh:
+                reading = json.load(fh)
+            age_h = (time.time() - datetime.fromisoformat(reading["fecha"]).timestamp()) / 3600
+        except (OSError, ValueError, KeyError):
+            return None
+        reading["antiguedad_horas"] = age_h
+        reading["desactualizado"] = age_h > SENTIMENT_STALE_HOURS
+        return reading
 
     def build(self):
         if not self.store.exists():
@@ -202,6 +219,7 @@ class DashboardData:
             "operaciones": [t.to_dict() for t in sorted(trades, key=lambda t: t.exit_time, reverse=True)[:MAX_TRADES]],
             "curva": downsample(curve),
             "referencia": referencia,
+            "sentimiento": self.sentiment(),
             "precios": {"error": price_error},
         }
 

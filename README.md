@@ -92,6 +92,15 @@ Contexto de mercado que no sale de las velas, con fuentes públicas y sin claves
 `estado/titulares.csv` (cada titular con sus probabilidades) y `estado/sentimiento.json`. Con `--cada 4` repite la
 lectura dos minutos después de cada cierre de vela de 4h; con `--sin-laya` no clasifica titulares.
 
+Cada lectura incluye también la **puntuación compuesta** del skill `sentiment-analysis` por moneda (de -100, miedo
+extremo, a +100, codicia extrema: 30 % polaridad de titulares, 15 % velocidad de menciones, 30 % Fear & Greed y
+25 % funding invertido), la velocidad de menciones (titulares de la ventana frente a la media de las lecturas de los
+últimos 7 días; sustituye a las redes sociales, que exigen APIs de pago) y las **banderas de posicionamiento**
+(largos apiñados si el ratio de cuentas largas/cortas supera 2, cortos apiñados si baja de 0,5; con funding extremo,
+riesgo de liquidaciones o de short squeeze). El panel las muestra en la tarjeta "Sentimiento y posicionamiento".
+Al 2026-11-09 el ratio llevaba un mes por encima de 2 en las tres monedas mientras el precio caía un 10-21 %, sin
+correlación con el retorno del día siguiente: describe el régimen, no da señal.
+
 `sentimiento.py --validar --guardar` responde con el histórico a dos preguntas y guarda el informe en `validaciones/`:
 qué retornos siguieron a cada rango del índice y del funding, y si usarlos como filtro de entradas mejora la
 estrategia (pasa por el mismo motor que el backtest). Resultado al 2026-11-04 (`validaciones/2026-11-04_sentimiento.txt`):
@@ -115,7 +124,8 @@ cientos de filas de `titulares.csv` y ajustar el modelo con ellas.
 - `data.py`: descarga paginada de histórico con caché en `data/`.
 - `indicators.py`: EMA, RSI, ATR, ADX, máximos móviles (serie completa y último valor).
 - `engine.py`: cuenta virtual, motor vela a vela y métricas. Lo comparten backtest y paper trading.
-- `dashboard.py` + `dashboard.html`: servidor local y página del panel (sin dependencias externas).
+- `dashboard.py` + `dashboard.html`: servidor local y página del panel (sin dependencias externas); muestra también la
+  última lectura de sentimiento.
 - `sentimiento.py`: capa de sentimiento (Fear & Greed, funding, ratio largos/cortos, titulares con Laya) y su validación.
 - `estado/`: `baseline.json` (referencia del backtest), `paper_state.json`, `paper_trades.csv`,
   `paper_equity.csv`, `paper_log.txt`, `sentimiento.csv`, `titulares.csv`, `sentimiento.json`.
