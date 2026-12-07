@@ -144,3 +144,8 @@ cientos de filas de `titulares.csv` y ajustar el modelo con ellas.
 - La capa de sentimiento es contexto: en el histórico ningún filtro por Fear & Greed o funding mejora la
   estrategia, y el clasificador de titulares funciona sin ajuste pero es poco preciso. No interviene en las compras.
 - Pasar a dinero real es una decisión tuya; estos scripts no lo hacen ni lo recomiendan.
+
+## Licencia
+
+Código bajo la [licencia MIT](LICENSE): se puede usar, copiar y modificar libremente manteniendo el aviso de
+autoría, y se entrega tal cual, sin garantía.
